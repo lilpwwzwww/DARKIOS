@@ -1,0 +1,59 @@
+name: Dylib Derle
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-latest
+
+    steps:
+      - name: Depoyu çek
+        uses: actions/checkout@v4
+
+      - name: Theos kur
+        run: |
+          git clone --recursive https://github.com/theos/theos.git $HOME/theos
+          echo "THEOS=$HOME/theos" >> $GITHUB_ENV
+          echo "$HOME/theos/bin" >> $GITHUB_PATH
+
+      - name: ldid kur
+        run: |
+          brew install ldid
+          echo "ldid kuruldu"
+
+      - name: Dylib derle
+        run: |
+          make
+
+      - name: Dylib'i packages qovluğuna gönder
+        if: github.ref == 'refs/heads/main'
+        run: |
+          mkdir -p packages
+          for f in .theos/obj/*.dylib; do
+            [ -e "$f" ] || continue
+            base_name=$(basename "$f")
+            rm -f "packages/$base_name"
+            cp -f "$f" "packages/$base_name"
+          done
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A packages/
+          if ! git diff --cached --quiet; then
+            git commit -m "Update dylib in packages [skip ci]"
+            git pull --rebase origin main
+            git push origin main
+          fi
+
+      - name: Dylib'i yükle
+        uses: actions/upload-artifact@v4
+        with:
+          name: silenticum-dylib
+          path: .theos/obj/*.dylib
+          if-no-files-found: error
